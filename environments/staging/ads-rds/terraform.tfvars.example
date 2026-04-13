@@ -1,0 +1,4 @@
+# Copy this file to terraform.tfvars and fill in the values
+# DO NOT commit terraform.tfvars to version control
+
+db_password = "your-secure-password-here"
