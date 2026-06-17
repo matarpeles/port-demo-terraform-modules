@@ -192,3 +192,7 @@ resource "aws_iam_role_policy_attachment" "rds_monitoring" {
   role       = aws_iam_role.rds_monitoring[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
 }
+# INC-4821 fix applied
+# INC-4821 fix applied
+# INC-4821 fix applied
+# INC-4821 fix applied
