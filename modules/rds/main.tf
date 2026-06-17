@@ -22,7 +22,6 @@ terraform {
 resource "aws_db_instance" "main" {
   identifier = var.identifier
 
-  # Engine configuration
   engine               = var.engine
   engine_version       = var.engine_version
   instance_class       = var.instance_class
@@ -32,37 +31,31 @@ resource "aws_db_instance" "main" {
   storage_encrypted    = true
   kms_key_id           = var.kms_key_id
 
-  # Database configuration
   db_name  = var.db_name
   username = var.master_username
   password = var.master_password
   port     = var.port
 
-  # Network configuration
   db_subnet_group_name   = aws_db_subnet_group.main.name
   vpc_security_group_ids = [aws_security_group.rds.id]
   publicly_accessible    = false
   multi_az               = var.multi_az
 
-  # Backup configuration
-  backup_retention_period = var.backup_retention_period
-  backup_window           = var.backup_window
-  maintenance_window      = var.maintenance_window
-  copy_tags_to_snapshot   = true
-  skip_final_snapshot     = var.environment != "production"
+  backup_retention_period   = var.backup_retention_period
+  backup_window             = var.backup_window
+  maintenance_window        = var.maintenance_window
+  copy_tags_to_snapshot     = true
+  skip_final_snapshot       = var.environment != "production"
   final_snapshot_identifier = var.environment == "production" ? "${var.identifier}-final-snapshot" : null
 
-  # Monitoring
   performance_insights_enabled          = var.performance_insights_enabled
   performance_insights_retention_period = var.performance_insights_enabled ? 7 : null
   monitoring_interval                   = var.enhanced_monitoring_interval
   monitoring_role_arn                   = var.enhanced_monitoring_interval > 0 ? aws_iam_role.rds_monitoring[0].arn : null
   enabled_cloudwatch_logs_exports       = var.enabled_cloudwatch_logs_exports
 
-  # Parameter group
   parameter_group_name = aws_db_parameter_group.main.name
 
-  # Tags
   tags = merge(var.tags, {
     Name        = var.identifier
     Environment = var.environment
@@ -93,6 +86,11 @@ resource "aws_db_subnet_group" "main" {
 
 # ------------------------------------------------------------------------------
 # PARAMETER GROUP
+# Fix: INC-4821 — connection pool exhaustion on payment-service RDS
+# Root cause: max_connections too low for peak traffic; idle connections
+# never timed out, exhausting the pool within ~40 min of elevated load.
+# Changes: raise max_connections ceiling, enforce idle/wait timeouts,
+# and enable tcp_keepalives so stale connections are reaped promptly.
 # ------------------------------------------------------------------------------
 
 resource "aws_db_parameter_group" "main" {
@@ -109,9 +107,35 @@ resource "aws_db_parameter_group" "main" {
     }
   }
 
+  # INC-4821: connection pool exhaustion hotfix
+  parameter {
+    name         = "max_connections"
+    value        = var.max_connections
+    apply_method = "immediate"
+  }
+
+  parameter {
+    name         = "wait_timeout"
+    value        = "60"
+    apply_method = "immediate"
+  }
+
+  parameter {
+    name         = "interactive_timeout"
+    value        = "60"
+    apply_method = "immediate"
+  }
+
+  parameter {
+    name         = "tcp_keepalives_idle"
+    value        = "60"
+    apply_method = "immediate"
+  }
+
   tags = merge(var.tags, {
     Name        = "${var.identifier}-params"
     Environment = var.environment
+    IncidentFix = "INC-4821"
   })
 
   lifecycle {
@@ -192,7 +216,3 @@ resource "aws_iam_role_policy_attachment" "rds_monitoring" {
   role       = aws_iam_role.rds_monitoring[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
 }
-# INC-4821 fix applied
-# INC-4821 fix applied
-# INC-4821 fix applied
-# INC-4821 fix applied
